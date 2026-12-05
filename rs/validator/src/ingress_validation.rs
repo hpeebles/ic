@@ -724,7 +724,10 @@ where
         }
         KeyBytesContentType::Ed25519PublicKeyDer
         | KeyBytesContentType::EcdsaP256PublicKeyDer
-        | KeyBytesContentType::EcdsaSecp256k1PublicKeyDer => {
+        | KeyBytesContentType::EcdsaSecp256k1PublicKeyDer
+        | KeyBytesContentType::MlDsa44PublicKeyDer
+        | KeyBytesContentType::MlDsa65PublicKeyDer
+        | KeyBytesContentType::MlDsa87PublicKeyDer => {
             let basic_sig = BasicSigOf::from(BasicSig(signature.signature.clone()));
             validate_signature_plain(validator, message_id, &basic_sig, &pk)
                 .map_err(InvalidSignature)?;
@@ -874,7 +877,10 @@ where
         KeyBytesContentType::Ed25519PublicKeyDer
         | KeyBytesContentType::EcdsaP256PublicKeyDer
         | KeyBytesContentType::EcdsaSecp256k1PublicKeyDer
-        | KeyBytesContentType::RsaSha256PublicKeyDer => {
+        | KeyBytesContentType::RsaSha256PublicKeyDer
+        | KeyBytesContentType::MlDsa44PublicKeyDer
+        | KeyBytesContentType::MlDsa65PublicKeyDer
+        | KeyBytesContentType::MlDsa87PublicKeyDer => {
             let basic_sig = BasicSigOf::from(BasicSig(signature.to_vec()));
             validator
                 .verify_basic_sig_by_public_key(&basic_sig, delegation, &pk)

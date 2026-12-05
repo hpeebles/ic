@@ -3,11 +3,14 @@ use ic_crypto_standalone_sig_verifier::verify_basic_sig_by_public_key;
 use ic_types::crypto::{AlgorithmId, CryptoError, CryptoResult};
 use strum::IntoEnumIterator;
 
-const SUPPORTED_ALGORITHM_IDS: [AlgorithmId; 4] = [
+const SUPPORTED_ALGORITHM_IDS: [AlgorithmId; 7] = [
     AlgorithmId::Ed25519,
     AlgorithmId::EcdsaP256,
     AlgorithmId::EcdsaSecp256k1,
     AlgorithmId::RsaSha256,
+    AlgorithmId::MlDsa44,
+    AlgorithmId::MlDsa65,
+    AlgorithmId::MlDsa87,
 ];
 
 #[test]

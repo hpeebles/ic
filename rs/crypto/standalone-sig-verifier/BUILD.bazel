@@ -18,6 +18,7 @@ rust_library(
         "//rs/crypto/internal/crypto_lib/basic_sig/rsa_pkcs1",
         "//rs/crypto/sha2",
         "//rs/types/types",
+        "@crate_index//:ml-dsa",
         "@crate_index//:simple_asn1",
     ],
 )
@@ -42,8 +43,10 @@ rust_test_suite(
         "//rs/types/types",
         "@crate_index//:assert_matches",
         "@crate_index//:hex",
+        "@crate_index//:ml-dsa",
         "@crate_index//:rand",
         "@crate_index//:simple_asn1",
         "@crate_index//:strum",
+        "@crate_index//:wycheproof",
     ],
 )

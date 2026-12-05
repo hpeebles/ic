@@ -734,6 +734,186 @@ mod authenticated_requests_direct_ed25519 {
     }
 }
 
+mod authenticated_requests_direct_ml_dsa {
+    use super::*;
+    use crate::RequestValidationError::InvalidSignature;
+    use ic_crypto_test_utils_reproducible_rng::reproducible_rng;
+    use ic_validator_http_request_test_utils::AuthenticationScheme::Direct;
+    use ic_validator_http_request_test_utils::{
+        DelegationChain, HttpRequestEnvelopeFactory, MlDsaParameterSet, random_ml_dsa_user_key_pair,
+    };
+
+    const ALL_PARAMETER_SETS: [MlDsaParameterSet; 3] = [
+        MlDsaParameterSet::MlDsa44,
+        MlDsaParameterSet::MlDsa65,
+        MlDsaParameterSet::MlDsa87,
+    ];
+
+    #[test]
+    fn should_validate_signed_request() {
+        let rng = &mut reproducible_rng();
+        let verifier = verifier_at_time(CURRENT_TIME).build();
+
+        for parameter_set in ALL_PARAMETER_SETS {
+            test(
+                &verifier,
+                HttpRequestBuilder::new_update_call(),
+                parameter_set,
+                rng,
+            );
+            test(
+                &verifier,
+                HttpRequestBuilder::new_query(),
+                parameter_set,
+                rng,
+            );
+            test(
+                &verifier,
+                HttpRequestBuilder::new_read_state(),
+                parameter_set,
+                rng,
+            );
+        }
+
+        fn test<ReqContent, EnvContent, Verifier>(
+            verifier: &Verifier,
+            builder: HttpRequestBuilder<EnvContent>,
+            parameter_set: MlDsaParameterSet,
+            rng: &mut ReproducibleRng,
+        ) where
+            ReqContent: HttpRequestContent,
+            EnvContent: EnvelopeContent<ReqContent>,
+            Verifier: HttpRequestVerifier<ReqContent>,
+        {
+            let builder_info = format!("{builder:?} with {parameter_set:?}");
+            let request = builder
+                .with_ingress_expiry_at(CURRENT_TIME)
+                .with_authentication(Direct(random_ml_dsa_user_key_pair(parameter_set, rng)))
+                .build();
+
+            let result = verifier.validate_request(&request);
+
+            assert_eq!(result, Ok(()), "Test with {builder_info} failed");
+        }
+    }
+
+    #[test]
+    fn should_error_when_signature_corrupted() {
+        let rng = &mut reproducible_rng();
+        let verifier = verifier_at_time(CURRENT_TIME).build();
+
+        for parameter_set in ALL_PARAMETER_SETS {
+            test(
+                &verifier,
+                HttpRequestBuilder::new_update_call(),
+                parameter_set,
+                rng,
+            );
+            test(
+                &verifier,
+                HttpRequestBuilder::new_query(),
+                parameter_set,
+                rng,
+            );
+            test(
+                &verifier,
+                HttpRequestBuilder::new_read_state(),
+                parameter_set,
+                rng,
+            );
+        }
+
+        fn test<ReqContent, EnvContent, Verifier>(
+            verifier: &Verifier,
+            builder: HttpRequestBuilder<EnvContent>,
+            parameter_set: MlDsaParameterSet,
+            rng: &mut ReproducibleRng,
+        ) where
+            ReqContent: HttpRequestContent,
+            EnvContent: EnvelopeContent<ReqContent>,
+            Verifier: HttpRequestVerifier<ReqContent>,
+        {
+            let builder_info = format!("{builder:?} with {parameter_set:?}");
+            let request = builder
+                .with_ingress_expiry_at(CURRENT_TIME)
+                .with_authentication(Direct(random_ml_dsa_user_key_pair(parameter_set, rng)))
+                .corrupt_authentication_sender_signature()
+                .build();
+
+            let result = verifier.validate_request(&request);
+
+            assert_matches!(
+                result,
+                Err(InvalidSignature(AuthenticationError::InvalidBasicSignature(e)))
+                    if e.contains(&format!("{parameter_set:?}")),
+                "Test with {builder_info} failed"
+            )
+        }
+    }
+
+    #[test]
+    fn should_error_when_request_signed_by_other_key_pair() {
+        let rng = &mut reproducible_rng();
+        let verifier = verifier_at_time(CURRENT_TIME).build();
+
+        test(&verifier, HttpRequestBuilder::new_update_call(), rng);
+        test(&verifier, HttpRequestBuilder::new_query(), rng);
+        test(&verifier, HttpRequestBuilder::new_read_state(), rng);
+
+        fn test<ReqContent, EnvContent, Verifier>(
+            verifier: &Verifier,
+            builder: HttpRequestBuilder<EnvContent>,
+            rng: &mut ReproducibleRng,
+        ) where
+            ReqContent: HttpRequestContent,
+            EnvContent: EnvelopeContent<ReqContent>,
+            Verifier: HttpRequestVerifier<ReqContent>,
+        {
+            let correct_key_pair =
+                Direct(random_ml_dsa_user_key_pair(MlDsaParameterSet::MlDsa65, rng));
+            let other_key_pair =
+                Direct(random_ml_dsa_user_key_pair(MlDsaParameterSet::MlDsa65, rng));
+            assert_ne!(correct_key_pair, other_key_pair);
+            let builder_info = format!("{builder:?}");
+            let request = builder
+                .with_ingress_expiry_at(CURRENT_TIME)
+                .with_authentication(correct_key_pair)
+                .with_authentication_sender(other_key_pair.sender())
+                .with_authentication_sender_public_key(other_key_pair.sender_public_key())
+                .build();
+
+            let result = verifier.validate_request(&request);
+
+            assert_matches!(
+                result,
+                Err(InvalidSignature(AuthenticationError::InvalidBasicSignature(e)))
+                    if e.contains("MlDsa65 signature could not be verified"),
+                "Test with {builder_info} failed"
+            )
+        }
+    }
+
+    #[test]
+    fn should_validate_request_with_delegations_between_ml_dsa_and_ed25519() {
+        let rng = &mut reproducible_rng();
+        let verifier = verifier_at_time(CURRENT_TIME).build();
+        let chain = DelegationChain::rooted_at(random_user_key_pair(rng))
+            .delegate_to(
+                random_ml_dsa_user_key_pair(MlDsaParameterSet::MlDsa65, rng),
+                CURRENT_TIME,
+            )
+            .delegate_to(random_user_key_pair(rng), CURRENT_TIME)
+            .build();
+
+        let request = HttpRequestBuilder::new_update_call()
+            .with_ingress_expiry_at(CURRENT_TIME)
+            .with_authentication(AuthenticationScheme::Delegation(chain))
+            .build();
+
+        assert_eq!(verifier.validate_request(&request), Ok(()));
+    }
+}
+
 mod authenticated_requests_direct_canister_signature {
     use super::*;
     use crate::RequestValidationError::InvalidSignature;

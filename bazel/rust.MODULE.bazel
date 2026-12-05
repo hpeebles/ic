@@ -1017,6 +1017,14 @@ crate.spec(
     version = "^0.22.0",
 )
 crate.spec(
+    default_features = False,
+    features = [
+        "alloc",
+    ],
+    package = "ml-dsa",
+    version = "^0.1.2",
+)
+crate.spec(
     package = "mockall",
     version = "^0.15.0",
 )
@@ -1908,6 +1916,7 @@ crate.spec(
         "eddsa",
         "hkdf",
         "mac",
+        "mldsa_verify",
         "rsa_sig",
     ],
     package = "wycheproof",

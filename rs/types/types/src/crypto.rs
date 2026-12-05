@@ -180,6 +180,9 @@ pub enum AlgorithmId {
     ThresholdSchnorrBip340 = 18,
     ThresholdEd25519 = 19,
     VetKD = 20, // Verifiably Encrypted Threshold Key Derivation
+    MlDsa44 = 21,
+    MlDsa65 = 22,
+    MlDsa87 = 23,
 }
 
 impl AlgorithmId {
@@ -258,6 +261,9 @@ impl From<i32> for AlgorithmId {
             18 => AlgorithmId::ThresholdSchnorrBip340,
             19 => AlgorithmId::ThresholdEd25519,
             20 => AlgorithmId::VetKD,
+            21 => AlgorithmId::MlDsa44,
+            22 => AlgorithmId::MlDsa65,
+            23 => AlgorithmId::MlDsa87,
             _ => AlgorithmId::Unspecified,
         }
     }

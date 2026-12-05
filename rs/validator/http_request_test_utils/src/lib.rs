@@ -1,4 +1,4 @@
-use crate::DirectAuthenticationScheme::{CanisterSignature, UserKeyPair};
+use crate::DirectAuthenticationScheme::{CanisterSignature, MlDsaUserKeyPair, UserKeyPair};
 use ic_canister_client_sender::{Ed25519KeyPair, ed25519_public_key_to_der};
 use ic_certification_test_utils::{generate_root_of_trust, serialize_to_cbor};
 use ic_crypto_iccsa_test_utils::CanisterState;
@@ -428,7 +428,81 @@ impl CanisterSigner {
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub enum DirectAuthenticationScheme {
     UserKeyPair(Ed25519KeyPair),
+    MlDsaUserKeyPair(MlDsaKeyPair),
     CanisterSignature(CanisterSigner),
+}
+
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
+pub enum MlDsaParameterSet {
+    MlDsa44,
+    MlDsa65,
+    MlDsa87,
+}
+
+/// An ML-DSA key pair, represented by the seed from which it is derived.
+#[derive(Clone, Eq, PartialEq, Debug)]
+pub struct MlDsaKeyPair {
+    pub parameter_set: MlDsaParameterSet,
+    pub seed: [u8; 32],
+}
+
+impl MlDsaKeyPair {
+    pub fn generate<R: Rng + CryptoRng>(parameter_set: MlDsaParameterSet, rng: &mut R) -> Self {
+        let mut seed = [0_u8; 32];
+        rng.fill_bytes(&mut seed);
+        Self {
+            parameter_set,
+            seed,
+        }
+    }
+
+    pub fn public_key_raw(&self) -> Vec<u8> {
+        match self.parameter_set {
+            MlDsaParameterSet::MlDsa44 => self.public_key_raw_with_params::<ml_dsa::MlDsa44>(),
+            MlDsaParameterSet::MlDsa65 => self.public_key_raw_with_params::<ml_dsa::MlDsa65>(),
+            MlDsaParameterSet::MlDsa87 => self.public_key_raw_with_params::<ml_dsa::MlDsa87>(),
+        }
+    }
+
+    pub fn public_key_der(&self) -> Vec<u8> {
+        use ic_crypto_internal_basic_sig_der_utils::subject_public_key_info_der;
+        use simple_asn1::oid;
+
+        // See RFC 9881.
+        let oid = match self.parameter_set {
+            MlDsaParameterSet::MlDsa44 => oid!(2, 16, 840, 1, 101, 3, 4, 3, 17),
+            MlDsaParameterSet::MlDsa65 => oid!(2, 16, 840, 1, 101, 3, 4, 3, 18),
+            MlDsaParameterSet::MlDsa87 => oid!(2, 16, 840, 1, 101, 3, 4, 3, 19),
+        };
+        subject_public_key_info_der(oid, &self.public_key_raw()).expect("error encoding to DER")
+    }
+
+    /// Signs `msg` with an empty context string.
+    pub fn sign(&self, msg: &[u8]) -> Vec<u8> {
+        match self.parameter_set {
+            MlDsaParameterSet::MlDsa44 => self.sign_with_params::<ml_dsa::MlDsa44>(msg),
+            MlDsaParameterSet::MlDsa65 => self.sign_with_params::<ml_dsa::MlDsa65>(msg),
+            MlDsaParameterSet::MlDsa87 => self.sign_with_params::<ml_dsa::MlDsa87>(msg),
+        }
+    }
+
+    fn signing_key<P: ml_dsa::MlDsaParams>(&self) -> ml_dsa::SigningKey<P> {
+        ml_dsa::SigningKey::from_seed(&self.seed.into())
+    }
+
+    fn public_key_raw_with_params<P: ml_dsa::MlDsaParams>(&self) -> Vec<u8> {
+        use ml_dsa::Keypair;
+        self.signing_key::<P>().verifying_key().encode().to_vec()
+    }
+
+    fn sign_with_params<P: ml_dsa::MlDsaParams>(&self, msg: &[u8]) -> Vec<u8> {
+        self.signing_key::<P>()
+            .expanded_key()
+            .sign_deterministic(msg, &[])
+            .expect("ML-DSA signing failed")
+            .encode()
+            .to_vec()
+    }
 }
 
 pub trait HttpRequestEnvelopeFactory {
@@ -480,6 +554,7 @@ impl DirectAuthenticationScheme {
     pub fn public_key_raw(&self) -> Vec<u8> {
         match self {
             DirectAuthenticationScheme::UserKeyPair(keypair) => keypair.public_key.to_vec(),
+            DirectAuthenticationScheme::MlDsaUserKeyPair(keypair) => keypair.public_key_raw(),
             DirectAuthenticationScheme::CanisterSignature(signer) => {
                 signer.canister_public_key_raw()
             }
@@ -493,6 +568,7 @@ impl DirectAuthenticationScheme {
             DirectAuthenticationScheme::UserKeyPair(_) => {
                 ed25519_public_key_to_der(self.public_key_raw())
             }
+            DirectAuthenticationScheme::MlDsaUserKeyPair(keypair) => keypair.public_key_der(),
 
             DirectAuthenticationScheme::CanisterSignature { .. } => {
                 subject_public_key_info_der(oid_canister_signature(), &self.public_key_raw())
@@ -505,6 +581,9 @@ impl DirectAuthenticationScheme {
         match self {
             DirectAuthenticationScheme::UserKeyPair(keypair) => {
                 keypair.sign(&message.as_signed_bytes()).to_vec()
+            }
+            DirectAuthenticationScheme::MlDsaUserKeyPair(keypair) => {
+                keypair.sign(&message.as_signed_bytes())
             }
             DirectAuthenticationScheme::CanisterSignature(signer) => signer.sign(message).0,
         }
@@ -761,13 +840,27 @@ pub fn all_authentication_schemes<R: Rng + CryptoRng>(rng: &mut R) -> Vec<Authen
         AuthenticationScheme::Anonymous,
         AuthenticationScheme::Direct(random_user_key_pair(rng)),
         AuthenticationScheme::Direct(canister_signature_with_hard_coded_root_of_trust()),
+        AuthenticationScheme::Direct(random_ml_dsa_user_key_pair(MlDsaParameterSet::MlDsa65, rng)),
         AuthenticationScheme::Delegation(
             DelegationChain::rooted_at(random_user_key_pair(rng))
                 .delegate_to(random_user_key_pair(rng), CURRENT_TIME)
                 .build(),
         ),
+        AuthenticationScheme::Delegation(
+            DelegationChain::rooted_at(random_ml_dsa_user_key_pair(
+                MlDsaParameterSet::MlDsa87,
+                rng,
+            ))
+            .delegate_to(
+                random_ml_dsa_user_key_pair(MlDsaParameterSet::MlDsa44, rng),
+                CURRENT_TIME,
+            )
+            .build(),
+        ),
     ];
-    assert_eq!(schemes.len(), AuthenticationScheme::COUNT + 1);
+    // Besides one scheme per variant, there are extra direct and delegation
+    // schemes using ML-DSA keys.
+    assert_eq!(schemes.len(), AuthenticationScheme::COUNT + 3);
     schemes
 }
 
@@ -784,6 +877,13 @@ pub fn all_authentication_schemes_except<R: Rng + CryptoRng>(
 
 pub fn random_user_key_pair<R: Rng + CryptoRng>(rng: &mut R) -> DirectAuthenticationScheme {
     UserKeyPair(Ed25519KeyPair::generate(rng))
+}
+
+pub fn random_ml_dsa_user_key_pair<R: Rng + CryptoRng>(
+    parameter_set: MlDsaParameterSet,
+    rng: &mut R,
+) -> DirectAuthenticationScheme {
+    MlDsaUserKeyPair(MlDsaKeyPair::generate(parameter_set, rng))
 }
 
 pub fn canister_signature_with_hard_coded_root_of_trust() -> DirectAuthenticationScheme {

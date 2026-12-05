@@ -4,6 +4,7 @@ use crate::algorithm_identifiers::{
     ecdsa_secp256k1_algorithm_identifier, ed25519_algorithm_identifier, iccsa_algorithm_identifier,
     rsa_algorithm_identifier,
 };
+use crate::ml_dsa;
 use ic_crypto_iccsa as iccsa;
 use ic_crypto_internal_basic_sig_cose as cose;
 use ic_crypto_internal_basic_sig_der_utils::{
@@ -19,6 +20,9 @@ pub enum KeyBytesContentType {
     EcdsaP256PublicKeyDer,
     EcdsaSecp256k1PublicKeyDer,
     RsaSha256PublicKeyDer,
+    MlDsa44PublicKeyDer,
+    MlDsa65PublicKeyDer,
+    MlDsa87PublicKeyDer,
     EcdsaP256PublicKeyDerWrappedCose,
     Ed25519PublicKeyDerWrappedCose,
     RsaSha256PublicKeyDerWrappedCose,
@@ -108,6 +112,14 @@ pub fn user_public_key_from_bytes(
             rsa::RsaPublicKey::from_der_spki(bytes)?.as_der().to_vec(),
             AlgorithmId::RsaSha256,
             KeyBytesContentType::RsaSha256PublicKeyDer,
+        )
+    } else if let Some((algorithm_id, content_type)) =
+        ml_dsa::algorithm_id_and_content_type(&pkix_algo_id)
+    {
+        (
+            ml_dsa::public_key_from_der(algorithm_id, bytes, pk_der)?,
+            algorithm_id,
+            content_type,
         )
     } else {
         return Err(CryptoError::MalformedPublicKey {

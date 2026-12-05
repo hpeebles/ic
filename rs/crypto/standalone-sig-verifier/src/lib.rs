@@ -1,6 +1,7 @@
 use ic_types::crypto::{AlgorithmId, CryptoError, CryptoResult, threshold_sig::IcRootOfTrust};
 
 mod algorithm_identifiers;
+mod ml_dsa;
 mod sign_utils;
 
 pub use sign_utils::{
@@ -105,6 +106,9 @@ pub fn verify_basic_sig_by_public_key(
 
             // RSA hashes the message using SHA-256
             public_key.verify_pkcs1_sha256(msg, &signature_bytes)
+        }
+        AlgorithmId::MlDsa44 | AlgorithmId::MlDsa65 | AlgorithmId::MlDsa87 => {
+            ml_dsa::verify(algorithm_id, msg, sig, pk_bytes)
         }
         algorithm => Err(CryptoError::AlgorithmNotSupported {
             algorithm,

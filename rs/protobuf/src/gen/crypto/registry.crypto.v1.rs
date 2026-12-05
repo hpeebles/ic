@@ -71,6 +71,9 @@ pub enum AlgorithmId {
     ThresholdSchnorrBip340 = 18,
     ThresholdEd25519 = 19,
     Vetkd = 20,
+    MlDsa44 = 21,
+    MlDsa65 = 22,
+    MlDsa87 = 23,
 }
 impl AlgorithmId {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -100,6 +103,9 @@ impl AlgorithmId {
             Self::ThresholdSchnorrBip340 => "ALGORITHM_ID_THRESHOLD_SCHNORR_BIP340",
             Self::ThresholdEd25519 => "ALGORITHM_ID_THRESHOLD_ED25519",
             Self::Vetkd => "ALGORITHM_ID_VETKD",
+            Self::MlDsa44 => "ALGORITHM_ID_ML_DSA_44",
+            Self::MlDsa65 => "ALGORITHM_ID_ML_DSA_65",
+            Self::MlDsa87 => "ALGORITHM_ID_ML_DSA_87",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -126,6 +132,9 @@ impl AlgorithmId {
             "ALGORITHM_ID_THRESHOLD_SCHNORR_BIP340" => Some(Self::ThresholdSchnorrBip340),
             "ALGORITHM_ID_THRESHOLD_ED25519" => Some(Self::ThresholdEd25519),
             "ALGORITHM_ID_VETKD" => Some(Self::Vetkd),
+            "ALGORITHM_ID_ML_DSA_44" => Some(Self::MlDsa44),
+            "ALGORITHM_ID_ML_DSA_65" => Some(Self::MlDsa65),
+            "ALGORITHM_ID_ML_DSA_87" => Some(Self::MlDsa87),
             _ => None,
         }
     }

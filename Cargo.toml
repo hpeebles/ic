@@ -794,6 +794,7 @@ macaddr = "1.0"
 maplit = "^1.0.2"
 memmap2 = "0.9.5"
 minicbor = { version = "0.22.0", features = ["alloc", "derive"] }
+ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc"] }
 mockall = "0.15.0"
 mockito = { version = "1.6.1", default-features = false }
 more-asserts = "0.3.1"
